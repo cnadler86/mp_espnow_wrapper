@@ -9,6 +9,10 @@ Send and receive data between ESPs over espnow without worries. This library pro
 - Configurable timeout and cycle time
 - Debugging mode for easier troubleshooting
 
+## install
+
+[<img src="https://raw.githubusercontent.com/vshymanskyy/ViperIDE/refs/heads/main/assets/btn_install.png" alt="Install using ViperIDE" height="48"/>](https://viper-ide.org/?install=github:cnadler86/mp_espnow_wrapper/package.json)
+
 ## Usage
 
 ### Initializing the ESPNowManager
