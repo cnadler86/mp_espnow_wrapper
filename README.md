@@ -36,15 +36,22 @@ asyncio.run(send())
 ```
 
 ### Receiving Messages
-The `init` method starts the message receiving process automatically.
-Register a receive-callback by `set_callback('on_receive',<calback>)`. The callback needs to accept only one argument, namely the message
+Call `init()` to start the background receive task. Register callbacks with `set_callback(event, callback)`:
+
+- `'on_receive'`: Called when a complete, verified message is received. The callback accepts one argument: the message as a `bytearray`.
+- `'on_timeout'`: Called when no message is received within `timeout_ms`. The callback accepts no arguments.
+
+```python
+esp_manager.set_callback('on_receive', lambda msg: print("Received:", msg))
+esp_manager.set_callback('on_timeout', lambda: print("Timeout!"))
+```
 
 ## Configuration
 - `peer`: MAC address of the target device (default: broadcast)
 - `rxbuf`: Buffer size for incoming messages
 - `timeout_ms`: Message receive timeout in ms
-- `cycle_time_ms`: Interval between message chunks (ms). In order to run stables needs to be > 2-3 ms
-- `wait_msg_ack`: Whether to wait for message acknowledgment. This includes the respective on_receive callback at the receiver.
-- `send_ack_afetr_cb`: Whether to send ACK after the callback execution.
+- `cycle_time_ms`: Interval between message chunks (ms). Needs to be > 2–3 ms for stable operation
+- `wait_msg_ack`: Whether to wait for acknowledgment after sending. Includes the `on_receive` callback execution at the receiver.
+- `send_ack_after_cb`: Whether to send ACK after the callback execution (instead of before).
 - `send_async`: Whether to send messages asynchronously.
 - `debug`: Enables debug output

@@ -13,11 +13,14 @@ def format_mac_address(mac_addr: bytes) -> str:
     """Formats a MAC address from bytes to a string."""
     return ':'.join('%02x' % b for b in mac_addr)
 
+_ALIVE_COUNTER_BYTES = tuple(bytes([i]) for i in range(16))
+
 def alive_counter_generator():
     """Generates a cyclic alive counter."""
+    i = 0
     while True:
-        for i in range(16):
-            yield struct.pack('!B', i)
+        yield _ALIVE_COUNTER_BYTES[i]
+        i = (i + 1) & 0xF
 
 class ESPNowManager:
     START_BYTE = b'\x02' * 4
@@ -28,8 +31,9 @@ class ESPNowManager:
     def __init__(self, peer: str = None, rxbuf: int = None, timeout_ms: int = 1000, cycle_time_ms: int = 5, 
                  wait_msg_ack: bool = False, send_ack_after_cb: bool = False, send_async: bool = False, debug: bool = False):
         """Initializes the ESPNowManager."""
-        if not WLAN().active():
-            WLAN(STA_IF).active(True)
+        wlan = WLAN(STA_IF)
+        if not wlan.active():
+            wlan.active(True)
         self.esp = AIOESPNow()
         if rxbuf:
             self.esp.config(rxbuf=rxbuf)
@@ -48,8 +52,7 @@ class ESPNowManager:
         self.alive_counter_gen = alive_counter_generator()
         self.lock = asyncio.Lock()
         self.ACK_received = asyncio.Event()
-        if self.peer:
-            self.esp.add_peer(self.peer)
+        self.esp.add_peer(self.peer)
     
     def set_callback(self, event: str, callback):
         """Sets a callback for a specific event."""
@@ -85,19 +88,17 @@ class ESPNowManager:
             is_first = True
             while message:
                 chunk_size = chunk_size_init
-                is_last = len(message) <= chunk_size - delta_last
-                
                 if is_first:
                     chunk_size -= delta_first
-                elif is_last:  
+                is_last = len(message) <= chunk_size - delta_last
+                if is_last:
                     chunk_size -= delta_last
 
                 chunk = message[:chunk_size]
                 message = message[chunk_size:]
 
                 chunk = (header if is_first else b'') + next(alive_counter) + chunk + (foot if is_last else b'')
-                if is_first:
-                    is_first = False
+                is_first = False
                 
                 try:
                     if self.send_async:
@@ -167,20 +168,16 @@ class ESPNowManager:
                         continue
 
                 alive_counter = msg[0]
-                if last_alive_counter is not None and ((last_alive_counter + 1) % 16) != alive_counter:
+                if last_alive_counter is not None and ((last_alive_counter + 1) & 0xF) != alive_counter:
                     if debug:
-                        print(f"Warning: Alive counter jump detected!")
+                        print("Warning: Alive counter jump detected!")
                     syncing = True
                     continue
                 last_alive_counter = alive_counter
                 msg = msg[1:]
 
-                if expected_length - buffer_index <= self.CHUNK_SIZE and msg.endswith(self.END_BYTE):
-                    if len(msg) < 5:
-                        print("Error: Last chunk too small!")
-                        syncing = True
-                        continue
-
+                remaining = expected_length - buffer_index
+                if len(msg) == remaining + 5 and msg[-1:] == self.END_BYTE:
                     received_crc = struct.unpack('!I', msg[-5:-1])[0]
                     msg = msg[:-5]
                     syncing = True
